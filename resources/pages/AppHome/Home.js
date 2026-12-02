@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { profileAPI } from '../../api/Users/users';
 import { createPostAPI, postAPI } from '../../api/Post/post';
+import { dislikePostAPI, likePostAPI, } from './../../api/Likes/likes';
 
 const stories = [
   { name: 'Your story', initials: '+', color: '#f7f6f0' },
@@ -16,8 +17,11 @@ const stories = [
 export default function HomeScreen({navigation}) {
   const [liked, setLiked] = useState(false);
 
-  const[title, setTitle] = useState('');
-  const[body, setBody] = useState('');
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+
+  const [showComments, setShowComments] = useState([])
+  const [likePosts, setLikePosts] = useState([])
 
   const { data: profile } = useQuery({
     queryKey: ['profile-api'],
@@ -46,7 +50,29 @@ export default function HomeScreen({navigation}) {
       console.error('Error creating post:', error);
       Alert.alert('Error', 'Failed to create post. Please try again');
     },
-  })
+  });
+
+    const {mutate: likePost} = useMutation({
+    mutationFn: (data) => likePostAPI(data),
+    onSuccess: () => {
+      Alert.alert('Success', 'Post Like Successfully');
+    },
+    onError: (error) => {
+      console.error('Error creating post:', error);
+      Alert.alert('Error', 'Failed to post Like');
+    },
+  });
+
+      const {mutate: dislikePost} = useMutation({
+    mutationFn: (data) => dislikePostAPI(data),
+    onSuccess: () => {
+      Alert.alert('Success', 'Post Unlike Successfully');
+    },
+    onError: (error) => {
+      console.error('Error creating post:', error);
+      Alert.alert('Error', 'Failed to unlike');
+    },
+  });
 
   const profileName = typeof profile?.name === 'string' ? profile.name.trim() : '';
   const postData = postsResponse?.data ?? postsResponse;
@@ -66,11 +92,31 @@ export default function HomeScreen({navigation}) {
       .join('');
   };
 
+  const handleShowComments = (postId) => {
+    if (showComments.includes(postId)) {
+      setShowComments(showComments.filter((id) => id !== postId));
+    } else {
+      setShowComments([...showComments, postId]);
+    }
+  }
+
+    const handleLikePost = async (postId) => {
+    if (likePosts.includes(postId)) {
+      setLikePosts(likePosts.filter((id) => id !== postId));
+      await dislikePost(postId)
+    } else {
+      setLikePosts([...likePosts, postId]);
+      await likePost(postId)
+    }
+  }
+
   const renderItem = ({ item: post,index }) => {
 
 
 
     const postAuthorName = typeof post?.user?.name === 'string' ? post.user.name.trim() : '';
+    
+    const locallyLiked = likePosts.includes(post?.id);
 
     // console.log({postAuthorName, post});
 
@@ -95,6 +141,7 @@ export default function HomeScreen({navigation}) {
             <Text style={styles.moreText}>•••</Text>
           </Pressable>
         </View>
+
         <View style={styles.note}>
           <Text style={styles.noteLabel}>
             {post?.title || (isLoadingPosts ? 'Loading post...' : hasPostsError ? 'Could not load post' : 'No post available')}
@@ -103,30 +150,95 @@ export default function HomeScreen({navigation}) {
             {post?.body || (isLoadingPosts ? 'Loading...' : hasPostsError ? 'Unable to load post content.' : 'No post content.')}
           </Text>
         </View>
+
         <View style={styles.postStats}>
           <Text style={styles.statsText}>
-            {post?.likes_count ?? 0} Likes
+            {(locallyLiked ? 1 : 0) + (post?.likes_count ?? 0)} Likes
           </Text>
           <Text style={styles.statsText}>
             {post?.comments_count ?? 0} Comments
           </Text>
         </View>
+        
         <View style={styles.postActions}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => Alert.alert('Appreciate', 'You appreciated Noah’s note.')}
+            onPress={() => handleLikePost(post?.id)}
             style={styles.actionButton}
           >
-            <Text style={styles.actionText}>♡  Appreciate</Text>
+            <Text style={[
+              styles.actionText,
+              {color: (likePosts.includes(post?.id) || post?.is_Liked) ? 'red' : 'black'}
+            ]}
+            >♡  Appreciate
+            </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            onPress={() => Alert.alert('Comments', 'Comments will appear here.')}
+            onPress={() => handleShowComments(post.id)}
             style={styles.actionButton}
           >
             <Text style={styles.actionText}>▢  Comment</Text>
           </Pressable>
         </View>
+
+        {showComments.includes(post.id) && (
+          <View style={styles.commentSection}>
+            {post?.comments.length > 0 ? (
+              post.comments.map((comment, commentIndex) => (
+                <View key={commentIndex} style={{
+                  paddingVertical: 5,
+                }}>
+
+                  <View style={styles.postHeader}>
+                    <View style={[styles.avatar, { backgroundColor: '#d48a4d' }]}>
+                      <Text style={styles.avatarInitials}>{getInitials(comment.user.name)}</Text>
+                    </View>
+                    <View style={styles.authorInfo}>
+                      <Text style={styles.authorName}>
+                        {comment.user.name || (isLoadingPosts ? 'Loading...' : hasPostsError ? 'Could not load post' : 'No posts yet')}
+                      </Text>
+                      <Text style={styles.postTime}>48 min · Following</Text>
+                    </View>
+                  </View>
+
+                    <View style={{
+                      fontSize: 10,
+                      marginLeft: 10,
+                      marginRight: 10,     
+                      backgroundColor: '#9a9a9a',
+                      borderColor: 'gray', 
+                      // borderWidth: 1,
+                      borderRadius: 10,
+                      padding: 10,
+                    }}>
+                      <Text style={[styles.noteQuote, {
+                        color : 'black',
+                      
+                      }]}>
+                        {comment?.body || (isLoadingPosts ? 'Loading post...' : hasPostsError ? 'Could not load post' : 'No post available')}
+                      </Text>
+                    </View>
+                </View>
+              ))
+            ) : (
+              <Text style={{
+                color: '#000000',
+                fontSize: 10,
+                fontWeight: '600',
+                lineHeight: 22,
+                marginLeft: 10,
+                marginRight: 10,     
+                backgroundColor: '#ffffff',
+                // borderColor: 'gray', 
+                borderWidth: 1,
+                borderRadius: 10,
+                padding: 5,
+               }}> No comments yet.</Text>
+            )}
+          </View>
+        )}
+
       </View>
     )
   }
