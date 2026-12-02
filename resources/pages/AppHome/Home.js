@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { profileAPI } from '../../api/Users/users';
+import { createPostAPI, postAPI } from '../../api/Post/post';
 
 const stories = [
   { name: 'Your story', initials: '+', color: '#f7f6f0' },
@@ -13,6 +16,130 @@ const stories = [
 export default function HomeScreen({navigation}) {
   const [liked, setLiked] = useState(false);
 
+  const[title, setTitle] = useState('');
+  const[body, setBody] = useState('');
+
+  const { data: profile } = useQuery({
+    queryKey: ['profile-api'],
+    queryFn: profileAPI,
+  });
+
+  const {
+    data: postsResponse,
+    isLoading: isLoadingPosts,
+    isError: hasPostsError,
+    refetch: refetchPosts,
+    isFetching: isFetchingPosts,
+  } = useQuery({
+    queryKey: ['post-api'],
+    queryFn: postAPI,
+  });
+
+  const {mutate: createPost} = useMutation({
+    mutationFn: createPostAPI,
+    onSuccess: () => {
+      refetchPosts();
+      setTitle('');
+      setBody('');
+    },
+    onError: (error) => {
+      console.error('Error creating post:', error);
+      Alert.alert('Error', 'Failed to create post. Please try again');
+    },
+  })
+
+  const profileName = typeof profile?.name === 'string' ? profile.name.trim() : '';
+  const postData = postsResponse?.data ?? postsResponse;
+  const posts = Array.isArray(postData) ? postData : postData ? [postData] : [];
+  const post = posts[0];
+
+  const getInitials = (name) => {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+
+    if (words.length === 0) {
+      return '--';
+    }
+
+    return words
+      .slice(0, 2)
+      .map((word) => word.charAt(0).toUpperCase())
+      .join('');
+  };
+
+  const renderItem = ({ item: post,index }) => {
+
+
+
+    const postAuthorName = typeof post?.user?.name === 'string' ? post.user.name.trim() : '';
+
+    // console.log({postAuthorName, post});
+
+    return (
+      <View  style={styles.post}>
+        <View style={styles.postHeader}>
+          <View style={[styles.avatar, { backgroundColor: '#d48a4d' }]}>
+            <Text style={styles.avatarInitials}>{getInitials(postAuthorName)}</Text>
+          </View>
+          <View style={styles.authorInfo}>
+            <Text style={styles.authorName}>
+              {postAuthorName || (isLoadingPosts ? 'Loading...' : hasPostsError ? 'Could not load post' : 'No posts yet')}
+            </Text>
+            <Text style={styles.postTime}>48 min · Following</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="More options for Noah's post"
+            onPress={() => Alert.alert('Post options', 'More options will be available soon.')}
+            style={styles.moreButton}
+          >
+            <Text style={styles.moreText}>•••</Text>
+          </Pressable>
+        </View>
+        <View style={styles.note}>
+          <Text style={styles.noteLabel}>
+            {post?.title || (isLoadingPosts ? 'Loading post...' : hasPostsError ? 'Could not load post' : 'No post available')}
+          </Text>
+          <Text style={styles.noteQuote}>
+            {post?.body || (isLoadingPosts ? 'Loading...' : hasPostsError ? 'Unable to load post content.' : 'No post content.')}
+          </Text>
+        </View>
+        <View style={styles.postStats}>
+          <Text style={styles.statsText}>
+            {post?.likes_count ?? 0} Likes
+          </Text>
+          <Text style={styles.statsText}>
+            {post?.comments_count ?? 0} Comments
+          </Text>
+        </View>
+        <View style={styles.postActions}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => Alert.alert('Appreciate', 'You appreciated Noah’s note.')}
+            style={styles.actionButton}
+          >
+            <Text style={styles.actionText}>♡  Appreciate</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => Alert.alert('Comments', 'Comments will appear here.')}
+            style={styles.actionButton}
+          >
+            <Text style={styles.actionText}>▢  Comment</Text>
+          </Pressable>
+        </View>
+      </View>
+    )
+  }
+
+  const handleCreatePost = async () => {
+      if (!title.trim() || !body.trim()){
+        Alert.alert('Error', 'Please provide both title and body for the post.');
+        return;
+      }
+
+    await createPost({ title, body });
+  }
+
   return (
     <View style={styles.container}>
       <SafeAreaView edges={['top']} style={styles.topSafeArea}>
@@ -22,9 +149,7 @@ export default function HomeScreen({navigation}) {
             <View style={styles.logoSage}></View>
           </View>
           <Text style={styles.topTitle}>HOME</Text>
-          <View style={styles.userAvatar}>
-            <Text style={styles.userInitials}>AM</Text>
-          </View>
+          <Text style={styles.avatarText}>{getInitials(profileName)}</Text>
         </View>
       </SafeAreaView>
 
@@ -57,133 +182,44 @@ export default function HomeScreen({navigation}) {
         </ScrollView>
       </View>
 
-      <ScrollView
+      <View style={styles.createContainer}>
+        <View style={styles.inputContainer}>
+          <TextInput
+          placeholder="Title"
+          style={styles.Input}
+          value={title}
+          onChangeText={setTitle}
+        />
+        <TextInput
+          placeholder="Body"
+          style={styles.Input}
+          value={body}
+          onChangeText={setBody}
+        />
+        </View>
+        
+         
+        <Pressable
+          onPress={() => handleCreatePost()}
+          >
+          <Text 
+            style={styles.PostButton}
+          >Post
+          </Text>
+        </Pressable>
+
+      </View>
+
+      <FlatList
+        data={postsResponse?.data ?? []}
+        renderItem={renderItem}
         style={styles.feed}
         contentContainerStyle={styles.feedContent}
         showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.post}>
-          <View style={styles.postHeader}>
-            <View style={[styles.avatar, { backgroundColor: '#72998d' }]}>
-              <Text style={styles.avatarInitials}>JL</Text>
-            </View>
-            <View style={styles.authorInfo}>
-              <Text style={styles.authorName}>Jamie Lee</Text>
-              <Text style={styles.postTime}>12 min · San Francisco</Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="More options for Jamie's post"
-              onPress={() => Alert.alert('Post options', 'More options will be available soon.')}
-              style={styles.moreButton}
-            >
-              <Text style={styles.moreText}>•••</Text>
-            </Pressable>
-          </View>
-          <Text style={styles.postText}>
-            Found the coziest corner to slow down in. Sometimes a quiet afternoon is all you need.
-          </Text>
+        refreshing={isFetchingPosts}
+        onRefresh={refetchPosts}
+      />
 
-          <View style={styles.photo}>
-            <View style={styles.window}>
-              <View style={styles.windowPane}></View>
-              <View style={styles.windowPane}></View>
-              <View style={styles.windowPane}></View>
-              <View style={styles.windowPane}></View>
-            </View>
-            <View style={styles.plantStem}></View>
-            <View style={[styles.leaf, styles.leafOne]}></View>
-            <View style={[styles.leaf, styles.leafTwo]}></View>
-            <View style={[styles.leaf, styles.leafThree]}></View>
-            <View style={[styles.leaf, styles.leafFour]}></View>
-            <View style={styles.sofaBack}></View>
-            <View style={styles.sofaSeat}></View>
-            <View style={styles.sofaArm}></View>
-            <View style={styles.sofaCushion}></View>
-            <View style={styles.tableTop}></View>
-            <View style={styles.tableLeg}></View>
-            <View style={styles.book}></View>
-          </View>
-
-          <View style={styles.postStats}>
-            <Text style={styles.statsText}>{liked ? '129' : '128'} appreciations</Text>
-            <Text style={styles.statsText}>14 comments</Text>
-          </View>
-          <View style={styles.postActions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setLiked(!liked)}
-              style={styles.actionButton}
-            >
-              <Text style={[styles.actionText, liked && styles.likedText]}>
-                {liked ? '♥' : '♡'}  Appreciate
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => Alert.alert('Comments', 'Comments will appear here.')}
-              style={styles.actionButton}
-            >
-              <Text style={styles.actionText}>▢  Comment</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.post}>
-          <View style={styles.postHeader}>
-            <View style={[styles.avatar, { backgroundColor: '#d48a4d' }]}>
-              <Text style={styles.avatarInitials}>NS</Text>
-            </View>
-            <View style={styles.authorInfo}>
-              <Text style={styles.authorName}>Noah Santos</Text>
-              <Text style={styles.postTime}>48 min · Following</Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="More options for Noah's post"
-              onPress={() => Alert.alert('Post options', 'More options will be available soon.')}
-              style={styles.moreButton}
-            >
-              <Text style={styles.moreText}>•••</Text>
-            </Pressable>
-          </View>
-          <View style={styles.note}>
-            <Text style={styles.noteLabel}>DAILY NOTE</Text>
-            <Text style={styles.noteQuote}>
-              “Make room for the things that make you feel alive.”
-            </Text>
-          </View>
-          <View style={styles.postStats}>
-            <Text style={styles.statsText}>76 appreciations</Text>
-            <Text style={styles.statsText}>8 comments</Text>
-          </View>
-          <View style={styles.postActions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => Alert.alert('Appreciate', 'You appreciated Noah’s note.')}
-              style={styles.actionButton}
-            >
-              <Text style={styles.actionText}>♡  Appreciate</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => Alert.alert('Comments', 'Comments will appear here.')}
-              style={styles.actionButton}
-            >
-              <Text style={styles.actionText}>▢  Comment</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.endMessage}>
-          <View style={styles.logo}>
-            <View style={styles.logoCoral}></View>
-            <View style={styles.logoSage}></View>
-          </View>
-          <Text style={styles.endTitle}>You’re all caught up</Text>
-          <Text style={styles.endSubtitle}>Come back later for something new.</Text>
-        </View>
-      </ScrollView>
 
       <SafeAreaView edges={['bottom']} style={styles.bottomSafeArea}>
         <View style={styles.bottomBar}>
@@ -596,4 +632,36 @@ const styles = StyleSheet.create({
   buttonPressed: {
     opacity: 0.75,
   },
+  createContainer: {
+    margin: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inputContainer: {
+    flex: 1,
+    gap: 5,
+    // marginRight: 15,
+  },
+  Input: {
+    // flex: 1,
+    backgroundColor: '#ffffff',
+    borderColor: 'gray', 
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    marginRight: 10,
+  },
+  Input: {
+    // flex: 1,
+    backgroundColor: '#ffffff',
+    borderColor: 'gray', 
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    marginRight: 10,
+  },
+  PostButton: {
+    color: '#261313',
+    fontWeight: '700',
+  }
 });
